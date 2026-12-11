@@ -1,5 +1,5 @@
 name: fostiator
-description: "A new Flutter project."
+description: "Fostiator: juego de lucha con Flame y Forge2D."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -34,6 +34,8 @@ dependencies:
   # The following adds the Cupertino Icons font to your application.
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
+  flame: ^2.0.0-dev.1
+  flame_forge2d: ^0.21.0-dev.1
 
 dev_dependencies:
   flutter_test:
@@ -56,6 +58,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/images/escenario/
+    - assets/images/luchador/
+
 
   # To add assets to your application, add an assets section, like this:
   # assets:
