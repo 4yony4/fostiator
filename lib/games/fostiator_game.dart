@@ -1,4 +1,5 @@
 import 'package:flame/components.dart';
+import 'package:flame/events.dart';
 import 'package:flame_forge2d/flame_forge2d.dart';
 
 import '../actors/Luchador.dart';
@@ -6,7 +7,7 @@ import '../objects/Fondo.dart';
 import '../objects/Suelo.dart';
 import '../objects/Wall.dart';
 
-class FostiatorGame extends Forge2DGame {
+class FostiatorGame extends Forge2DGame with HasKeyboardHandlerComponents{
   /// Metros de mundo que caben SIEMPRE en el alto de la pantalla, sea cual sea
   /// el dispositivo. Un luchador de ~1.8 m ocupa asi algo mas de un tercio.
   static const double altoVisible = 5.0;
