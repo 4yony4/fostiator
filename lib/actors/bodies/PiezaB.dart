@@ -9,7 +9,10 @@ class PiezaB extends BodyComponent {
   final String nombre;
   final Vector2 tamano;
 
-  PiezaB(this.nombre, this.tamano, Vector2 posicion, {required int grupo}) {
+  /// true = el dibujo se pinta volteado (luchador que mira a la izquierda).
+  final bool espejo;
+
+  PiezaB(this.nombre, this.tamano, Vector2 posicion, {required int grupo, this.espejo = false}) {
     renderBody = false;
     shapeSpecs = [
       ShapeSpec(
@@ -27,7 +30,13 @@ class PiezaB extends BodyComponent {
 
   @override
   Future<void> onLoad() {
-    add(PiezaT(nombre, tamano));
+    final textura = PiezaT(nombre, tamano);
+    if (espejo) {
+      // Voltea el dibujo de izquierda a derecha. La forma fisica es una caja
+      // centrada, asi que es igual vista en el espejo y no hay que tocarla.
+      textura.flipHorizontally();
+    }
+    add(textura);
     return super.onLoad();
   }
 }

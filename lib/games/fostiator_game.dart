@@ -2,6 +2,7 @@ import 'package:flame/components.dart';
 import 'package:flame/events.dart';
 import 'package:flame_forge2d/flame_forge2d.dart';
 
+import '../actors/Controles.dart';
 import '../actors/Luchador.dart';
 import '../objects/Fondo.dart';
 import '../objects/Suelo.dart';
@@ -36,8 +37,25 @@ class FostiatorGame extends Forge2DGame with HasKeyboardHandlerComponents{
 
     camera.viewport.add(FpsTextComponent());
 
-    // El luchador, plantado a la izquierda del escenario.
-    world.add(Luchador(posicion: Vector2(-1.5, ySuelo), grupo: -1));
+    // Jugador 1: a la izquierda del escenario, mirando a la derecha.
+    world.add(
+      Luchador(
+        posicion: Vector2(-1.5, ySuelo),
+        grupo: -1,
+        controles: Controles.jugador1,
+      ),
+    );
+
+    // Jugador 2: a la derecha, mirando a la izquierda. Lleva OTRO grupo
+    // (asi los dos luchadores si chocan entre ellos) y OTRAS teclas.
+    world.add(
+      Luchador(
+        posicion: Vector2(1.5, ySuelo),
+        grupo: -2,
+        controles: Controles.jugador2,
+        miraIzquierda: true,
+      ),
+    );
   }
 
   @override

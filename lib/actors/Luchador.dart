@@ -3,6 +3,7 @@ import 'package:flame_forge2d/flame_forge2d.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
+import 'Controles.dart';
 import 'bodies/PiezaB.dart';
 
 /// Un luchador: las 10 piezas de su cuerpo colocadas de pie.
@@ -60,10 +61,56 @@ class Luchador extends Component with HasGameRef<Forge2DGame>,KeyboardHandler{
   /// Con gravedad 10 sube v*v/20 metros: con 5 son 1.25 m.
   static const double velocidadSalto = 5;
 
+  // --- GOLPES Y AGACHARSE -------------------------------------------------
+  // Cada articulacion tiene un muelle que la lleva a su `targetAngle`.
+  // Para dar un golpe NO empujamos el brazo: cambiamos ese angulo un momento
+  // y el muelle lo mueve solo. Recuerda: negativo = hacia delante.
+
+  /// Cuanto dura un golpe con el brazo o la pierna extendidos, en segundos.
+  static const double duracionGolpe = 0.25;
+
+  /// Angulo del hombro en un puñetazo: el brazo casi horizontal hacia delante.
+  static const double anguloPuno = -1.5;
+
+  /// Angulo de la cadera en una patada: la pierna levantada hacia delante.
+  static const double anguloPatada = -1.4;
+
+  /// Angulos de cadera y rodilla cuando esta agachado.
+  static const double anguloCaderaAgachado = -1.0;
+  static const double anguloRodillaAgachado = 2.0;
+
+  // Guardamos las articulaciones que vamos a mover desde el teclado.
+  late final RevoluteJoint hombroCerca, hombroLejos;
+  late final RevoluteJoint caderaCerca, caderaLejos;
+  late final RevoluteJoint rodillaCerca, rodillaLejos;
+
+  /// Segundos que le quedan al golpe actual. 0 = no esta golpeando.
+  double tiempoGolpe = 0;
+
+  /// true mientras se mantiene pulsada la X.
+  bool agachado = false;
+
   /// Hacia donde quiere ir: -1 izquierda, 0 quieto, 1 derecha.
   double direccion = 0;
 
-  Luchador({required this.posicion, required this.grupo});
+  /// Las teclas de este luchador (cada jugador tiene las suyas).
+  final Controles controles;
+
+  /// Los dibujos miran a la derecha. El luchador que se coloca a la derecha
+  /// del escenario tiene que mirar a la izquierda: es el mismo luchador
+  /// visto en un ESPEJO.
+  final bool miraIzquierda;
+
+  /// 1 si mira a la derecha, -1 si mira a la izquierda. Multiplicar por
+  /// [lado] es "pasar por el espejo": cambia de signo las `x` y los angulos.
+  double get lado => miraIzquierda ? -1 : 1;
+
+  Luchador({
+    required this.posicion,
+    required this.grupo,
+    required this.controles,
+    this.miraIzquierda = false,
+  });
 
   @override
   Future<void> onLoad() async {
@@ -142,30 +189,51 @@ class Luchador extends Component with HasGameRef<Forge2DGame>,KeyboardHandler{
     // Cuello: cabecea un poco hacia los dos lados.
     _unir(torso, torsoCuello, cabeza, cabezaCuello, -0.4, 0.4);
     // Hombros: el brazo sube mucho por delante y poco por detras.
-    _unir(torso, torsoHombroCerca, brazoCerca, brazoHombro, -3.0, 1.0);
-    _unir(torso, torsoHombroLejos, brazoLejos, brazoHombro, -3.0, 1.0);
+    // (Guardamos hombros, caderas y rodillas en variables para poder
+    // moverlos despues con el teclado.)
+    hombroCerca =
+        _unir(torso, torsoHombroCerca, brazoCerca, brazoHombro, -3.0, 1.0);
+    hombroLejos =
+        _unir(torso, torsoHombroLejos, brazoLejos, brazoHombro, -3.0, 1.0);
     // Caderas: el muslo sube por delante (patada) y poco por detras.
-    _unir(torso, torsoCaderaCerca, musloCerca, musloCadera, -1.6, 0.6);
-    _unir(torso, torsoCaderaLejos, musloLejos, musloCadera, -1.6, 0.6);
+    caderaCerca =
+        _unir(torso, torsoCaderaCerca, musloCerca, musloCadera, -1.6, 0.6);
+    caderaLejos =
+        _unir(torso, torsoCaderaLejos, musloLejos, musloCadera, -1.6, 0.6);
     // Codos: solo doblan hacia delante.
     _unir(brazoCerca, brazoCodo, antebrazoCerca, antebrazoCodo, -2.4, 0);
     _unir(brazoLejos, brazoCodo, antebrazoLejos, antebrazoCodo, -2.4, 0);
     // Rodillas: solo doblan hacia atras.
-    _unir(musloCerca, musloRodilla, piernaCerca, piernaRodilla, 0, 3.14);
-    _unir(musloLejos, musloRodilla, piernaLejos, piernaRodilla, 0, 3.14);
+    rodillaCerca =
+        _unir(musloCerca, musloRodilla, piernaCerca, piernaRodilla, 0, 3.14);
+    rodillaLejos =
+        _unir(musloLejos, musloRodilla, piernaLejos, piernaRodilla, 0, 3.14);
   } 
 
   PiezaB _pieza(String nombre, Vector2 tamanoPx, Vector2 centro) {
-    return PiezaB(nombre, tamanoPx * metrosPorPixel, centro, grupo: grupo);
+    return PiezaB(
+      nombre,
+      tamanoPx * metrosPorPixel,
+      centro,
+      grupo: grupo,
+      espejo: miraIzquierda, // el dibujo tambien se voltea
+    );
   }
 
   /// Centro de una pieza hija para que su ancla caiga justo sobre la del padre.
-  static Vector2 _colgar(
+  /// (Ya no es `static`: necesita saber hacia donde mira ESTE luchador.)
+  Vector2 _colgar(
     Vector2 centroPadre,
     Vector2 anclaPadre,
     Vector2 anclaHija,
   ) {
-    return centroPadre + anclaPadre - anclaHija;
+    return centroPadre + _espejar(anclaPadre) - _espejar(anclaHija);
+  }
+
+  /// Un ancla vista en el espejo: si el luchador mira a la izquierda, lo que
+  /// estaba a la derecha del centro de la pieza pasa a estar a la izquierda.
+  Vector2 _espejar(Vector2 ancla) {
+    return Vector2(ancla.x * lado, ancla.y);
   }
 
   /// Pasa un punto del dibujo (pixeles desde la esquina) a metros desde el
@@ -174,20 +242,24 @@ class Luchador extends Component with HasGameRef<Forge2DGame>,KeyboardHandler{
     return (Vector2(x, y) - tamanoPx / 2) * metrosPorPixel;
   }
 
-  void _unir(
+  /// Une dos piezas y DEVUELVE la articulacion creada, por si luego
+  /// queremos moverla (antes no devolvia nada).
+  RevoluteJoint _unir(
       PiezaB a, Vector2 anclaA,
       PiezaB b, Vector2 anclaB,
       double minimo, double maximo,
       ) {
-    gameRef.world.physicsWorld.createRevoluteJoint(
+    return gameRef.world.physicsWorld.createRevoluteJoint(
       RevoluteJointDef(
         bodyA: a.body,
         bodyB: b.body,
-        localAnchorA: anclaA,
-        localAnchorB: anclaB,
+        localAnchorA: _espejar(anclaA),
+        localAnchorB: _espejar(anclaB),
         enableLimit: true,
-        lowerAngle: minimo,
-        upperAngle: maximo,
+        // En el espejo los giros van al reves: el limite (-3, 1) pasa a
+        // ser (-1, 3). Por eso se cambian de signo Y de sitio.
+        lowerAngle: miraIzquierda ? -maximo : minimo,
+        upperAngle: miraIzquierda ? -minimo : maximo,
         // MUELLE: tira de la articulacion para que vuelva a su pose.
         enableSpring: true,
         hertz: 8, // rigidez: mas alto = mas tieso
@@ -197,26 +269,76 @@ class Luchador extends Component with HasGameRef<Forge2DGame>,KeyboardHandler{
     );
   }
 
+  // TECLAS: ya no estan escritas aqui, vienen en [controles]
+  // (mira Controles.dart). Jugador 1: W A D X · Q E · Z C.
+  // Jugador 2: flechas · U O · N M.
   @override
   bool onKeyEvent(KeyEvent event, Set<LogicalKeyboardKey> keysPressed) {
-    // Miramos que teclas estan pulsadas AHORA, no cual se acaba de pulsar:
-    // asi funciona bien al mantenerla y al soltarla.
+    // Las piezas todavia no tienen cuerpo ni articulaciones.
+    if (!isLoaded) {
+      return true;
+    }
+
+    // ANDAR y AGACHARSE: miramos que teclas estan pulsadas AHORA, no cual se
+    // acaba de pulsar: asi funciona bien al mantenerla y al soltarla.
     direccion = 0;
-    if (keysPressed.contains(LogicalKeyboardKey.arrowLeft)) {
+    if (keysPressed.contains(controles.izquierda)) {
       direccion = -1;
     }
-    if (keysPressed.contains(LogicalKeyboardKey.arrowRight)) {
+    if (keysPressed.contains(controles.derecha)) {
       direccion = 1;
     }
 
-    // El salto solo al PULSAR la tecla (KeyDownEvent), no mientras se
-    // mantiene: si no, saltaria una y otra vez.
-    if (event is KeyDownEvent &&
-        (event.logicalKey == LogicalKeyboardKey.arrowUp ||
-            event.logicalKey == LogicalKeyboardKey.space)) {
-      saltar();
+    final quiereAgacharse = keysPressed.contains(controles.agacharse);
+    if (quiereAgacharse != agachado) {
+      agachado = quiereAgacharse;
+      _ponerPose();
+    }
+
+    // SALTO y GOLPES: solo al PULSAR la tecla (KeyDownEvent), no mientras se
+    // mantiene: si no, se repetirian una y otra vez.
+    if (event is KeyDownEvent) {
+      final tecla = event.logicalKey;
+      if (tecla == controles.saltar) {
+        saltar();
+      } else if (tecla == controles.punoLejos) {
+        _golpear(hombroLejos, anguloPuno);
+      } else if (tecla == controles.punoCerca) {
+        _golpear(hombroCerca, anguloPuno);
+      } else if (tecla == controles.patadaLejos) {
+        _golpear(caderaLejos, anguloPatada);
+      } else if (tecla == controles.patadaCerca) {
+        _golpear(caderaCerca, anguloPatada);
+      }
     }
     return true; // true = que la tecla llegue tambien a otros componentes
+  }
+
+  /// Lanza un golpe: lleva una articulacion (hombro o cadera) al angulo
+  /// indicado. El muelle mueve el brazo o la pierna, y [update] lo devuelve
+  /// a su sitio cuando pasa [duracionGolpe].
+  void _golpear(RevoluteJoint articulacion, double angulo) {
+    // Hasta que no termina un golpe no empieza otro.
+    if (tiempoGolpe > 0) {
+      return;
+    }
+    // Por [lado]: "hacia delante" depende de hacia donde mira.
+    articulacion.targetAngle = angulo * lado;
+    tiempoGolpe = duracionGolpe;
+  }
+
+  /// Pone hombros, caderas y rodillas en su pose de descanso: de pie
+  /// (todo a 0) o agachado (caderas y rodillas dobladas).
+  void _ponerPose() {
+    hombroCerca.targetAngle = 0;
+    hombroLejos.targetAngle = 0;
+    // Por [lado], igual que en los golpes: en el espejo se dobla al reves.
+    final cadera = agachado ? anguloCaderaAgachado * lado : 0.0;
+    final rodilla = agachado ? anguloRodillaAgachado * lado : 0.0;
+    caderaCerca.targetAngle = cadera;
+    caderaLejos.targetAngle = cadera;
+    rodillaCerca.targetAngle = rodilla;
+    rodillaLejos.targetAngle = rodilla;
   }
 
   /// Esta en el suelo si el torso no esta mas alto que cuando esta de pie
@@ -247,6 +369,15 @@ class Luchador extends Component with HasGameRef<Forge2DGame>,KeyboardHandler{
     // Hasta que termina onLoad el torso todavia no tiene cuerpo.
     if (!isLoaded) {
       return;
+    }
+
+    // Cuenta atras del golpe: al llegar a 0, brazo o pierna vuelven a su pose.
+    if (tiempoGolpe > 0) {
+      tiempoGolpe -= dt;
+      if (tiempoGolpe <= 0) {
+        tiempoGolpe = 0;
+        _ponerPose();
+      }
     }
 
     // Solo cambiamos la velocidad en X. La Y la dejamos como esta,
