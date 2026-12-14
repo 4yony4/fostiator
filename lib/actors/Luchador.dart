@@ -1,4 +1,4 @@
-import 'package:flame/components.dart';
+import 'package:flame/components.dart' hide World;
 import 'package:flame_forge2d/flame_forge2d.dart';
 
 import 'bodies/PiezaB.dart';
@@ -119,16 +119,61 @@ class Luchador extends Component with HasGameRef<Forge2DGame>{
 
     // TODO (clase): aqui van los joints que unen las piezas por sus anclas.
     // Sin ellos, cada pieza cae por su cuenta y el luchador se desmonta.ç
-    await Future.wait([torso.loaded, musloCerca.loaded, piernaCerca.loaded]);
+    // Esperamos a que TODAS las piezas esten cargadas (y sus cuerpos creados).
+    await Future.wait(deAtrasADelante.map((pieza) => pieza.loaded));
 
-    final mundo = gameRef.world.physicsWorld;
+    World mundoFisico = gameRef.world.physicsWorld;
 
-    mundo.createRevoluteJoint(
+    //CONECTO PUNTO CONEXION CABEZA (CABEZACUELLO) CON PUNTO CONEXION TORSO (TORSOCUELLO).
+    mundoFisico.createRevoluteJoint(
+      RevoluteJointDef(
+        bodyA: torso.body,
+        bodyB: cabeza.body,
+        localAnchorA: torsoCuello, // el punto del torso...
+        localAnchorB: cabezaCuello,
+        enableLimit: true,
+        //lowerAngle: -1.6, // hacia delante (negativo = a la derecha)
+        //upperAngle: 0.6,  // hacia atras// ...que se clava en este punto del muslo
+      ),
+    );
+
+    _unir(torso,torsoCuello,cabeza,cabezaCuello,0,0);
+
+    mundoFisico.createRevoluteJoint(
       RevoluteJointDef(
         bodyA: torso.body,
         bodyB: musloCerca.body,
         localAnchorA: torsoCaderaCerca, // el punto del torso...
-        localAnchorB: musloCadera,      // ...que se clava en este punto del muslo
+        localAnchorB: musloCadera,
+        enableLimit: true,
+        //lowerAngle: -1.6, // hacia delante (negativo = a la derecha)
+        //upperAngle: 0.6,  // hacia atras// ...que se clava en este punto del muslo
+      ),
+    );
+
+    mundoFisico.createRevoluteJoint(
+      RevoluteJointDef(
+        bodyA: torso.body,
+        bodyB: musloCerca.body,
+        localAnchorA: torsoCaderaCerca, // el punto del torso...
+        localAnchorB: musloCadera,
+        enableLimit: true,
+        //lowerAngle: -1.6, // hacia delante (negativo = a la derecha)
+        //upperAngle: 0.6,  // hacia atras// ...que se clava en este punto del muslo
+      ),
+    );
+
+
+
+    mundoFisico.createRevoluteJoint(
+      RevoluteJointDef(
+        bodyA: musloCerca.body,
+        bodyB: piernaCerca.body,
+        localAnchorA: musloRodilla,
+        localAnchorB: piernaRodilla,
+        enableLimit: true,
+        //lowerAngle: 0,   // la rodilla no dobla hacia delante
+        //upperAngle: 2.4,
       ),
     );
   }
@@ -150,5 +195,23 @@ class Luchador extends Component with HasGameRef<Forge2DGame>{
   /// centro de la pieza.
   static Vector2 _ancla(Vector2 tamanoPx, double x, double y) {
     return (Vector2(x, y) - tamanoPx / 2) * metrosPorPixel;
+  }
+
+  void _unir(
+      PiezaB a, Vector2 anclaA,
+      PiezaB b, Vector2 anclaB,
+      double minimo, double maximo,
+      ) {
+    gameRef.world.physicsWorld.createRevoluteJoint(
+      RevoluteJointDef(
+        bodyA: a.body,
+        bodyB: b.body,
+        localAnchorA: anclaA,
+        localAnchorB: anclaB,
+        enableLimit: true,
+        lowerAngle: minimo,
+        upperAngle: maximo,
+      ),
+    );
   }
 }
